@@ -96,6 +96,16 @@ class LocalStorage {
     await _prefs.setString(_defaultResolutionKey, resolution);
   }
 
+  static const _selectedProviderKey = 'selected_provider';
+
+  String getSelectedProvider() {
+    return _prefs.getString(_selectedProviderKey) ?? 'vidking';
+  }
+
+  Future<void> setSelectedProvider(String provider) async {
+    await _prefs.setString(_selectedProviderKey, provider);
+  }
+
   static const _lastInstalledVersionKey = 'last_installed_version';
 
   String? getLastInstalledVersion() {

@@ -1,11 +1,23 @@
+// ignore_for_file: constant_identifier_names, non_constant_identifier_names, prefer_initializing_formals
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
-import 'package:talker_flutter/talker_flutter.dart';
-import '../di/service_locator.dart';
+import 'package:scraper/core/base_scraper.dart';
+import 'package:scraper/core/models/scrape_result.dart';
+import 'package:scraper/core/utils/api_service.dart';
+import 'package:scraper/core/utils/logging.dart';
+import 'constants.dart';
 
-class VidkingScraper {
+class VidkingScraper extends BaseScraper {
+  final ApiService? _apiService;
   final Dio _dio;
+  final void Function(String)? _log;
+
+  VidkingScraper({ApiService? apiService, Dio? dio, void Function(String)? log})
+      : _apiService = apiService,
+        _dio = dio ?? Dio(),
+        _log = log;
 
   static const List<int> Hl = [
     1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993,
@@ -16,8 +28,6 @@ class VidkingScraper {
   static const int Sf = 8;
   static const int ms = 2654435769;
   static const List<int> Ys = [109, 118, 109, 49]; // mvm1
-
-  VidkingScraper([Dio? dio]) : _dio = dio ?? Dio();
 
   static int ui(int l) {
     l = l & 0xFFFFFFFF;
@@ -124,8 +134,13 @@ class VidkingScraper {
     return utf8.decode(decrypted.sublist(Ys.length));
   }
 
-  /// Scrape movie video source and subtitles
-  Future<Map<String, dynamic>> scrapeMovie({
+  void _printLog(String msg) {
+    _log?.call(msg);
+    LoggerService.logInfo(msg);
+  }
+
+  @override
+  Future<ScrapeResult> scrapeMovie({
     required int tmdbId,
     required String title,
     required String releaseDate,
@@ -143,12 +158,12 @@ class VidkingScraper {
     );
   }
 
-  /// Scrape TV show episode video source and subtitles
-  Future<Map<String, dynamic>> scrapeTVShow({
+  @override
+  Future<ScrapeResult> scrapeTVShow({
     required int tmdbId,
     required String title,
-    required int seasonId,
-    required int episodeId,
+    required int season,
+    required int episode,
     required String firstAirDate,
     String? imdbId,
   }) async {
@@ -159,12 +174,12 @@ class VidkingScraper {
       title: title,
       year: year,
       imdbId: imdbId ?? '',
-      seasonId: seasonId,
-      episodeId: episodeId,
+      seasonId: season,
+      episodeId: episode,
     );
   }
 
-  Future<Map<String, dynamic>> _scrape({
+  Future<ScrapeResult> _scrape({
     required String mediaType,
     required int tmdbId,
     required String title,
@@ -173,50 +188,39 @@ class VidkingScraper {
     required int seasonId,
     required int episodeId,
   }) async {
-    final talker = sl<Talker>();
-    talker.info("VidkingScraper: Starting scrape for $mediaType '$title' (ID: $tmdbId, Year: $year)");
+    _printLog("VidKing: Starting scrape for $mediaType '$title' (ID: $tmdbId, Year: $year)");
 
-    const servers = [
-      {'name': 'Hydrogen', 'endpoint': 'cdn/sources-with-title'},
-      {'name': 'Titanium', 'endpoint': 'tejo/sources-with-title'},
-      {'name': 'Oxygen', 'endpoint': 'neon2/sources-with-title'},
-      {'name': 'Lithium', 'endpoint': 'downloader2/sources-with-title'},
-      {'name': 'Helium', 'endpoint': '1movies/sources-with-title'},
-    ];
-
-    final customHeaders = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-      'Accept': 'application/json, text/plain, */*',
-      'Accept-Language': 'en-US,en;q=0.9',
-      'Origin': 'https://www.vidking.net',
-      'Referer': 'https://www.vidking.net/',
-      'Sec-Fetch-Dest': 'empty',
-      'Sec-Fetch-Mode': 'cors',
-      'Sec-Fetch-Site': 'cross-site',
-      'Connection': 'keep-alive',
-    };
+    final customHeaders = VidkingConstants.headers;
 
     // 1. Fetch seed from speedracelight.com with retry
-    final seedUrl = 'https://api.speedracelight.com/seed?mediaId=$tmdbId';
+    final seedUrl = '${VidkingConstants.apiUrl}/seed?mediaId=$tmdbId';
     String seed = '';
-    talker.info("VidkingScraper: Requesting decryption seed for TMDB $tmdbId");
+    _printLog("VidKing: Requesting decryption seed for TMDB $tmdbId");
     for (int attempt = 1; attempt <= 2; attempt++) {
       try {
-        final seedResponse = await _dio.get<Map<String, dynamic>>(
-          seedUrl,
-          options: Options(
-            headers: customHeaders,
-            sendTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 10),
-          ),
-        );
-        seed = seedResponse.data?['seed'] as String? ?? '';
+        if (_apiService != null) {
+          final seedRes = await _apiService.fetch(seedUrl, headers: customHeaders);
+          if (seedRes.statusCode == 200) {
+            final Map<String, dynamic> data = json.decode(seedRes.body);
+            seed = data['seed'] as String? ?? '';
+          }
+        } else {
+          final seedResponse = await _dio.get<Map<String, dynamic>>(
+            seedUrl,
+            options: Options(
+              headers: customHeaders,
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 10),
+            ),
+          );
+          seed = seedResponse.data?['seed'] as String? ?? '';
+        }
         if (seed.isNotEmpty) {
-          talker.info("VidkingScraper: Successfully fetched seed ($seed) on attempt $attempt");
+          _printLog("VidKing: Successfully fetched seed ($seed) on attempt $attempt");
           break;
         }
       } catch (e) {
-        talker.warning("VidkingScraper: Failed to fetch seed (attempt $attempt): $e");
+        _printLog("VidKing: Failed to fetch seed (attempt $attempt): $e");
         if (attempt == 2) {
           throw Exception("Failed to retrieve decryption seed from server. $e");
         }
@@ -229,13 +233,13 @@ class VidkingScraper {
 
     // 2. Fetch from servers concurrently
     final t = DateTime.now().millisecondsSinceEpoch;
-    talker.info("VidkingScraper: Triggering concurrent fetches across ${servers.length} mirror servers...");
+    _printLog("VidKing: Triggering concurrent fetches across ${VidkingConstants.servers.length} mirror servers...");
 
-    final List<Future<Map<String, dynamic>>> tasks = servers.map((server) async {
+    final List<Future<ScrapeResult>> tasks = VidkingConstants.servers.map((server) async {
       final serverName = server['name']!;
       final endpoint = server['endpoint']!;
 
-      final url = 'https://api.speedracelight.com/$endpoint';
+      final url = '${VidkingConstants.apiUrl}/$endpoint';
       final queryParams = {
         'title': title,
         'mediaType': mediaType,
@@ -250,50 +254,77 @@ class VidkingScraper {
       };
 
       try {
-        talker.info("VidkingScraper: [$serverName] Fetching playlist streams...");
-        final response = await _dio.get<String>(
-          url,
-          queryParameters: queryParams,
-          options: Options(
-            headers: customHeaders,
-            responseType: ResponseType.plain,
-            sendTimeout: const Duration(seconds: 8),
-            receiveTimeout: const Duration(seconds: 8),
-          ),
-        );
+        _printLog("VidKing: [$serverName] Fetching playlist streams...");
+        final String encryptedText;
+        if (_apiService != null) {
+          final Uri uri = Uri.parse(url).replace(queryParameters: queryParams);
+          final res = await _apiService.fetch(uri.toString(), headers: customHeaders);
+          if (res.statusCode != 200) throw Exception("HTTP ${res.statusCode}");
+          encryptedText = res.body;
+        } else {
+          final response = await _dio.get<String>(
+            url,
+            queryParameters: queryParams,
+            options: Options(
+              headers: customHeaders,
+              responseType: ResponseType.plain,
+              sendTimeout: const Duration(seconds: 8),
+              receiveTimeout: const Duration(seconds: 8),
+            ),
+          );
+          encryptedText = response.data ?? '';
+        }
 
-        final encryptedText = response.data;
-        if (encryptedText == null || encryptedText.isEmpty) {
+        if (encryptedText.isEmpty) {
           throw Exception("Empty encrypted body");
         }
 
-        talker.info("VidkingScraper: [$serverName] Encrypted data received (len: ${encryptedText.length}), decrypting...");
+        _printLog("VidKing: [$serverName] Encrypted data received (len: ${encryptedText.length}), decrypting...");
         final decryptedText = Pf(encryptedText, seed, tmdbId);
         final Map<String, dynamic> data = json.decode(decryptedText);
-        
-        final sources = data['sources'] as List<dynamic>?;
-        if (sources != null && sources.isNotEmpty) {
-          talker.info("VidkingScraper: [$serverName] Successfully found and decrypted ${sources.length} sources!");
-          return {
-            'server': serverName,
-            'sources': sources,
-            'subtitles': data['subtitles'] ?? [],
-            'thumbnail': data['thumbnail'] ?? '',
-          };
+
+        final sourcesData = data['sources'] as List<dynamic>?;
+        if (sourcesData != null && sourcesData.isNotEmpty) {
+          _printLog("VidKing: [$serverName] Successfully found and decrypted ${sourcesData.length} sources!");
+
+          List<ScrapeSource> sources = sourcesData
+              .map((s) => ScrapeSource(
+                    url: s['url']?.toString() ?? '',
+                    quality: s['quality']?.toString(),
+                  ))
+              .toList();
+
+          List<ScrapeSubtitle> subtitles = [];
+          if (data['subtitles'] != null) {
+            subtitles = (data['subtitles'] as List<dynamic>)
+                .map((s) => ScrapeSubtitle(
+                      url: (s['file'] ?? s['url'])?.toString() ?? '',
+                      label: (s['label'] ?? s['lang'])?.toString(),
+                      lang: s['lang']?.toString() ?? s['label']?.toString(),
+                    ))
+                .toList();
+          }
+
+          return ScrapeResult(
+            server: serverName,
+            sources: sources,
+            subtitles: subtitles,
+            thumbnail: data['thumbnail']?.toString(),
+            headers: customHeaders,
+          );
         }
         throw Exception("Decrypted response contains no streams");
       } catch (e) {
-        talker.warning("VidkingScraper: [$serverName] Mirror failed: $e");
+        _printLog("VidKing: [$serverName] Mirror failed: $e");
         throw Exception("Server $serverName failed: $e");
       }
     }).toList();
 
-    // Resolve as soon as the first server returns success, or fail if all fail
     return _firstSuccessful(tasks);
   }
 
-  Future<Map<String, dynamic>> _firstSuccessful(List<Future<Map<String, dynamic>>> futures) async {
-    final completer = Completer<Map<String, dynamic>>();
+  Future<ScrapeResult> _firstSuccessful(List<Future<ScrapeResult>> futures) async {
+    final completer = Completer<ScrapeResult>();
     int failCount = 0;
     final total = futures.length;
     final errors = <String>[];
@@ -308,8 +339,7 @@ class VidkingScraper {
         errors.add(err.toString());
         if (failCount == total && !completer.isCompleted) {
           completer.completeError(
-            Exception("All Vidking servers failed to stream this content:\n${errors.join('\n')}")
-          );
+              Exception("All Vidking servers failed to stream this content:\n${errors.join('\n')}"));
         }
       });
     }

@@ -6,12 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video/style/enums.dart';
 import 'package:video/video.dart';
+import 'package:video/widgets/btns/settings/settings_overlay.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/storage/local_storage.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/opensubtitles_service.dart';
-import '../../../../core/network/vidking_scraper.dart';
+import 'package:scraper/scraper.dart';
 import '../../../../core/utils/subtitle_utils.dart';
 import '../../../tv_shows/domain/usecases/get_season_episodes.dart';
 import '../../../tv_shows/domain/usecases/get_tv_show_details.dart';
@@ -45,14 +46,9 @@ class VideoPlayerPage extends StatefulWidget {
 
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
   late final Controller vidController;
-  final scraper = sl<VidkingScraper>();
+  final _scraper = sl<Scraper>();
 
-  static const Map<String, String> _playerHeaders = {
-    'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-    'Referer': 'https://www.vidking.net/',
-    'Origin': 'https://www.vidking.net',
-  };
+  Map<String, String> _playerHeaders = {};
 
   late int _currentSeason;
   late int _currentEpisode;
@@ -62,6 +58,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   StreamSubscription<dynamic>? _errorSub;
   bool _isAutoAdvancing = false;
   int? _lastSavedSecond;
+
+  ProviderInfo _getActiveProvider() {
+    final providers = _scraper.getProviders();
+    final saved = sl<LocalStorage>().getSelectedProvider();
+    return providers.firstWhere(
+      (p) => p.name.toLowerCase() == saved.toLowerCase() || p.provider.id.toLowerCase() == saved.toLowerCase(),
+      orElse: () => providers.first,
+    );
+  }
 
   String _formatYear(String dateStr) {
     if (dateStr.isEmpty) return '';
@@ -102,6 +107,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     vidController.onSearchSubtitles = _searchSubtitles;
     vidController.onDownloadSubtitle = _downloadSubtitle;
 
+    // Wire up source/provider switching
+    final providers = _scraper.getProviders();
+    final activeInfo = _getActiveProvider();
+    vidController.availableProviders = providers.map((p) => p.name).toList();
+    vidController.activeProvider = activeInfo.name;
+    vidController.onSwitchSource = _switchSource;
+
     _completedSub = vidController.streams.onCompleted.listen((completed) {
       if (completed &&
           mounted &&
@@ -114,9 +126,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     });
 
     _errorSub = vidController.player.stream.error.listen((err) {
+      final errorStr = err.toString();
+      // Ignore subtitle loading errors from media_kit (e.g. empty VTT files in /tmp/)
+      if (errorStr.contains('Can not open external file') ||
+          errorStr.contains('/tmp/') ||
+          errorStr.toLowerCase().contains('subtitle')) {
+        return;
+      }
+      
       if (mounted && _errorMessage == null) {
         setState(() {
-          _errorMessage = err.toString().replaceAll('Exception: ', '');
+          _errorMessage = errorStr.replaceAll('Exception: ', '');
         });
         vidController.setVideoInfo(loading: false);
       }
@@ -346,6 +366,22 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     final service = OpenSubtitlesService(sl<Dio>());
     return service.downloadSubtitle(subtitleId);
   }
+  void _switchSource(String displayName) {
+    final providers = _scraper.getProviders();
+    final providerInfo = providers.firstWhere(
+      (p) => p.name == displayName || p.provider.id == displayName,
+      orElse: () => providers.first,
+    );
+    sl<LocalStorage>().setSelectedProvider(providerInfo.provider.id);
+
+    // Update controller UI state
+    vidController.activeProvider = providerInfo.name;
+    vidController.settingsOverlayController.setPage(SettingsOverlayPage.home);
+    vidController.settingsOverlayController.toggle();
+
+    // Re-scrape with the new provider
+    _startScrapingAndPlay();
+  }
 
   Future<void> _startScrapingAndPlay() async {
     if (mounted) {
@@ -357,45 +393,42 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     vidController.setVideoInfo(loading: true);
 
     try {
-      Map<String, dynamic> result;
+      final activeInfo = _getActiveProvider();
+      ScrapeResult result;
       if (widget.mediaType == 'movie') {
-        result = await scraper.scrapeMovie(
+        result = await _scraper.scrapeMovie(
+          provider: activeInfo.provider,
           tmdbId: widget.tmdbId,
           title: widget.title,
           releaseDate: widget.releaseDate,
         );
       } else {
-        result = await scraper.scrapeTVShow(
+        result = await _scraper.scrapeTVShow(
+          provider: activeInfo.provider,
           tmdbId: widget.tmdbId,
           title: widget.title,
-          seasonId: _currentSeason,
-          episodeId: _currentEpisode,
+          season: _currentSeason,
+          episode: _currentEpisode,
           firstAirDate: widget.releaseDate,
         );
       }
 
-      final sourcesList = result['sources'] as List<dynamic>? ?? [];
-      final subtitlesList = result['subtitles'] as List<dynamic>? ?? [];
+      _playerHeaders = result.headers;
+      final sourcesList = result.sources;
+      final subtitlesList = result.subtitles;
 
       if (sourcesList.isEmpty) {
         throw Exception("No video streams found for this title.");
       }
 
-      final sources = sourcesList
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      final subtitles = subtitlesList
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-
       final bool onlyEnglish = sl<LocalStorage>()
           .isOnlyEnglishSubtitlesEnabled();
 
       List<VidTrack> tracks = [];
-      for (final sub in subtitles) {
-        final fileUrl = (sub['file'] ?? sub['url'] ?? '').toString();
-        final label = (sub['label'] ?? sub['lang'] ?? 'Unknown').toString();
-        final lang = (sub['lang'] ?? sub['label'] ?? '').toString();
+      for (final sub in subtitlesList) {
+        final fileUrl = sub.url;
+        final label = sub.label ?? 'Unknown';
+        final lang = sub.lang ?? '';
         if (fileUrl.isNotEmpty) {
           if (onlyEnglish &&
               !isEnglishSubtitle(label, url: fileUrl) &&
@@ -451,9 +484,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       // Fallback 2: If still no tracks found, load all available scraper subtitles
       // so the user is never left without subtitles if subtitles exist.
       if (tracks.isEmpty) {
-        for (final sub in subtitles) {
-          final fileUrl = (sub['file'] ?? sub['url'] ?? '').toString();
-          final label = (sub['label'] ?? sub['lang'] ?? 'Unknown').toString();
+        for (final sub in subtitlesList) {
+          final fileUrl = sub.url;
+          final label = sub.label ?? 'Unknown';
           if (fileUrl.isNotEmpty) {
             tracks.add(
               VidTrack(
@@ -470,10 +503,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       final String episodeSubtitle = _subtitleText;
 
       Map<int, String> qualityMap = {};
-      for (int i = 0; i < sources.length; i++) {
-        final src = sources[i];
-        final qStr = (src['quality'] ?? '').toString();
-        final url = (src['url'] ?? '').toString();
+      for (int i = 0; i < sourcesList.length; i++) {
+        final src = sourcesList[i];
+        final qStr = src.quality ?? '';
+        final url = src.url;
         if (url.isNotEmpty) {
           final digits = RegExp(r'\d+').firstMatch(qStr)?.group(0);
           int qInt = digits != null ? int.parse(digits) : (1080 - (i * 120));
@@ -517,9 +550,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       };
 
       final String? coverUrl =
-          (result['thumbnail'] != null &&
-              (result['thumbnail'] as String).isNotEmpty)
-          ? result['thumbnail'] as String
+          (result.thumbnail != null &&
+              result.thumbnail!.isNotEmpty)
+          ? result.thumbnail
           : _getCoverImageUrl();
 
       Datasource datasource;
@@ -527,19 +560,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         datasource = MultiDatasource(
           title: widget.title,
           subtitle: episodeSubtitle,
-          server: 'Vidking',
+          server: _getActiveProvider().name,
           links: sortedQualityMap,
           headers: _playerHeaders,
           tracks: tracks,
           coverImg: coverUrl,
         );
       } else {
-        final defaultSource = sources.first;
-        final videoUrl = defaultSource['url'] as String;
+        final defaultSource = sourcesList.first;
+        final videoUrl = defaultSource.url;
         datasource = SingleDatasource(
           title: widget.title,
           subtitle: episodeSubtitle,
-          server: 'Vidking',
+          server: _getActiveProvider().name,
           url: videoUrl,
           headers: _playerHeaders,
           tracks: tracks,

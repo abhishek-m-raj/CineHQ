@@ -60,6 +60,10 @@ class Controller {
   Future<List<Map<String, dynamic>>> Function(String query)? onSearchSubtitles;
   Future<String?> Function(String subtitleId)? onDownloadSubtitle;
 
+  List<String> availableProviders = [];
+  String? activeProvider;
+  void Function(String providerName)? onSwitchSource;
+
   String? coverImg;
   Uint8List? thumbnailVtt;
   String? thumbnailVttBaseUrl;
@@ -300,14 +304,22 @@ class Controller {
           try {
             final res = await http.get(Uri.parse(track.url), headers: track.headers!);
             if (res.statusCode == 200) {
-              await setSubtitleTrack(SubtitleTrack.data(res.body, title: track.label, language: track.label));
-              subtitleSet = true;
-              continue;
+              if (res.body.trim().isNotEmpty) {
+                if (!subtitleSet) {
+                  await setSubtitleTrack(SubtitleTrack.data(res.body, title: track.label, language: track.label));
+                  subtitleSet = true;
+                }
+                continue;
+              } else {
+                continue; // Skip empty subtitle and try next track
+              }
             }
           } catch (_) {}
         }
-        await setSubtitleTrack(SubtitleTrack.uri(track.url, title: track.label, language: track.label));
-        subtitleSet = true;
+        if (!subtitleSet) {
+          await setSubtitleTrack(SubtitleTrack.uri(track.url, title: track.label, language: track.label));
+          subtitleSet = true;
+        }
       } else {
         if (datasource?.thumbnailVttUrl != null) {
           try {

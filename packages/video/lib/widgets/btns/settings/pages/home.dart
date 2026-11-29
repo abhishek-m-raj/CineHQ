@@ -32,6 +32,11 @@ class SettingsHomePage extends StatelessWidget {
           onPress: () => setPage(SettingsOverlayPage.subtitle),
         ),
         HqListTile(
+          title: "Source",
+          leading: const Icon(Icons.dns),
+          onPress: () => setPage(SettingsOverlayPage.source),
+        ),
+        HqListTile(
           title: "Playback",
           leading: const Icon(Icons.speed),
           onPress: () => setPage(SettingsOverlayPage.playback),

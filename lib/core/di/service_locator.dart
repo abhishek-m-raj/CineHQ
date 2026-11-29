@@ -5,7 +5,7 @@ import 'package:talker_flutter/talker_flutter.dart';
 
 import '../storage/local_storage.dart';
 import '../network/api_client.dart';
-import '../network/vidking_scraper.dart';
+import 'package:scraper/scraper.dart';
 import '../services/upgrader/upgrader.dart';
 
 // Movie Feature
@@ -55,7 +55,12 @@ Future<void> init() async {
   // Core Storage & Networking
   sl.registerLazySingleton<LocalStorage>(() => LocalStorage(sl()));
   sl.registerLazySingleton<ApiClient>(() => ApiClient(sl(), sl(), sl()));
-  sl.registerLazySingleton<VidkingScraper>(() => VidkingScraper());
+  sl.registerLazySingleton<Scraper>(() {
+    final dio = sl<Dio>();
+    final talker = sl<Talker>();
+    ScraperLocator.setup(talker: talker, dio: dio);
+    return Scraper(talker: talker, dio: dio);
+  });
   sl.registerLazySingleton<UpgraderService>(() => UpgraderService(dio: sl(), localStorage: sl(), talker: sl()));
 
   // Data Sources

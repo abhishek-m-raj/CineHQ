@@ -32,7 +32,10 @@ class OpenSubtitlesService {
   final Dio _dio;
   static const _baseUrl = 'https://subs.bright67.online';
 
-  OpenSubtitlesService([Dio? dio]) : _dio = dio ?? Dio();
+  OpenSubtitlesService([Dio? dio]) : _dio = dio ?? Dio() {
+    _dio.options.receiveTimeout = const Duration(seconds: 30);
+    _dio.options.connectTimeout = const Duration(seconds: 30);
+  }
 
   Future<String?> fetchImdbId({
     required Dio tmdbDio,

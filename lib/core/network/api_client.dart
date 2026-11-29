@@ -22,9 +22,10 @@ class ApiClient {
       TalkerDioLogger(
         talker: _talker,
         settings: const TalkerDioLoggerSettings(
-          printRequestHeaders: true,
-          printResponseHeaders: true,
-          printResponseMessage: true,
+          enabled: false,
+          // printRequestHeaders: true,
+          // printResponseHeaders: true,
+          // printResponseMessage: true,
         ),
       ),
     );
@@ -40,7 +41,6 @@ class ApiClient {
               options.headers.remove('Authorization');
               options.queryParameters['api_key'] = apiKey;
             } else {
-              options.queryParameters.remove('api_key');
               options.headers['Authorization'] = 'Bearer $apiKey';
             }
           }
@@ -49,6 +49,7 @@ class ApiClient {
           if (sessionId != null && sessionId.isNotEmpty) {
             options.queryParameters['session_id'] = sessionId;
           }
+
           return handler.next(options);
         },
       ),

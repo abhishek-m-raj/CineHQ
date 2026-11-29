@@ -7,6 +7,7 @@ workspace:
   - packages/video
   - packages/video_media_kit
   - packages/video_official
+  - packages/scraper
 
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -84,6 +85,8 @@ dependencies:
     path: packages/video_media_kit
   video_official:
     path: packages/video_official
+  scraper:
+    path: packages/scraper
 
 dev_dependencies:
   flutter_test:
@@ -98,6 +101,10 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.3
   flutter_native_splash: ^2.4.4
   inno_bundle: ^0.11.2
+
+dependency_overrides:
+  meta: 1.19.0
+
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

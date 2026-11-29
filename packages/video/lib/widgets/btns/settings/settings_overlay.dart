@@ -7,6 +7,7 @@ import 'pages/home.dart';
 import 'pages/playback.dart';
 import 'pages/quality.dart';
 import 'pages/subtitle.dart';
+import 'pages/source.dart';
 
 class SettingsOverlay extends StatefulWidget {
   final Controller controller;
@@ -45,6 +46,14 @@ class SettingsOverlayState extends State<SettingsOverlay> {
         );
       case SettingsOverlayPage.subtitle:
         return SettingsSubtitlePage(
+          controller: widget.controller,
+          style: widget.style,
+          onBack: () {
+            widget.controller.settingsOverlayController.setPage(SettingsOverlayPage.home);
+          },
+        );
+      case SettingsOverlayPage.source:
+        return SettingsSourcePage(
           controller: widget.controller,
           style: widget.style,
           onBack: () {
@@ -125,7 +134,7 @@ class SettingsOverlayState extends State<SettingsOverlay> {
   }
 }
 
-enum SettingsOverlayPage { home, quality, playback, subtitle }
+enum SettingsOverlayPage { home, quality, playback, subtitle, source }
 
 class SettingsOverlayController extends OverlayController {
   SettingsOverlayPage page = SettingsOverlayPage.home;
