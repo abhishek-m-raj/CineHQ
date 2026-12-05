@@ -23,7 +23,12 @@ class TwoEmbedScraper extends BaseScraper {
   }) async {
     final embedUrl = '${TwoEmbedConstants.main}/embed/$tmdbId';
     _printLog('[2Embed] Fetching stream from: $embedUrl');
-    return await BrowserScraper.scrape(embedUrl, 'twoembed', log: log);
+    return await BrowserScraper.scrape(
+      embedUrl,
+      'twoembed',
+      log: log,
+      wrapInIframe: true,
+    );
   }
 
   @override
@@ -37,6 +42,11 @@ class TwoEmbedScraper extends BaseScraper {
   }) async {
     final embedUrl = '${TwoEmbedConstants.main}/embedtv/$tmdbId&s=$season&e=$episode';
     _printLog('[2Embed] Fetching stream from: $embedUrl');
-    return await BrowserScraper.scrape(embedUrl, 'twoembed', log: log);
+    return await BrowserScraper.scrape(
+      embedUrl,
+      'twoembed',
+      log: log,
+      wrapInIframe: true,
+    );
   }
 }

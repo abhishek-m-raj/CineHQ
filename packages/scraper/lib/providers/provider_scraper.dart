@@ -10,6 +10,8 @@ import 'package:scraper/core/utils/api_service.dart';
 
 import 'cinesrc/cinesrc.dart';
 import 'cinesrc/scraper.dart';
+import 'shuttletv/scraper.dart';
+import 'shuttletv/shuttletv.dart';
 import 'two_embed/scraper.dart';
 import 'two_embed/two_embed.dart';
 import 'vidking/scraper.dart';
@@ -25,6 +27,7 @@ final Map<Provider, ProviderInfo> providerSources = {
   Provider.vidsrcme: const VidSrcMeProviderInfo(),
   Provider.vidlink: const VidLinkProviderInfo(),
   Provider.cinesrc: const CineSrcProviderInfo(),
+  Provider.shuttletv: const ShuttleTVProviderInfo(),
 };
 
 class ProviderScraperEngine {
@@ -54,6 +57,8 @@ class ProviderScraperEngine {
         return VidLinkScraper(log: log);
       case Provider.cinesrc:
         return CineSrcScraper(log: log);
+      case Provider.shuttletv:
+        return ShuttleTVScraper(log: log);
     }
   }
 
