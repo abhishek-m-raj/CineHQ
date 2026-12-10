@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:scraper/core/models/scrape_result.dart';
 import 'package:zikzak_inappwebview/zikzak_inappwebview.dart';
@@ -28,13 +29,13 @@ class BrowserScraper {
     caseSensitive: false,
   );
 
-  static bool _isHttpUrl(String url) {
+  static bool isHttpUrl(String url) {
     final lower = url.toLowerCase();
     return lower.startsWith('http://') || lower.startsWith('https://');
   }
 
-  static bool _isIgnoredUrl(String url) {
-    if (!_isHttpUrl(url)) return true;
+  static bool isIgnoredUrl(String url) {
+    if (!isHttpUrl(url)) return true;
     final lower = url.toLowerCase();
     if (lower.contains('disable-devtool') ||
         lower.contains('doubleclick.net') ||
@@ -44,29 +45,121 @@ class BrowserScraper {
     return _ignoredAssetPattern.hasMatch(url);
   }
 
-  static bool _isSubtitleUrl(String url) =>
-      !_isIgnoredUrl(url) && _subtitleUrlPattern.hasMatch(url);
+  static bool isSubtitleUrl(String url) =>
+      !isIgnoredUrl(url) && _subtitleUrlPattern.hasMatch(url);
 
-  static bool _isManifestUrl(String url) =>
-      !_isIgnoredUrl(url) && _manifestUrlPattern.hasMatch(url);
+  static bool isManifestUrl(String url) =>
+      !isIgnoredUrl(url) && _manifestUrlPattern.hasMatch(url);
 
-  static bool _isStreamUrl(String url) =>
-      !_isIgnoredUrl(url) &&
+  static bool isStreamUrl(String url) =>
+      !isIgnoredUrl(url) &&
       (_manifestUrlPattern.hasMatch(url) || _mp4UrlPattern.hasMatch(url));
+
+  static bool isNonMediaContentType(String? contentType) {
+    if (contentType == null) return false;
+    final mime = contentType.split(';').first.trim().toLowerCase();
+    if (mime.isEmpty) return false;
+    return mime.startsWith('text/') ||
+        mime.startsWith('image/') ||
+        mime == 'application/xhtml+xml' ||
+        mime == 'application/json' ||
+        mime == 'application/javascript' ||
+        mime == 'application/x-javascript' ||
+        mime == 'application/ecmascript';
+  }
+
+  static String _stripWww(String host) =>
+      host.startsWith('www.') ? host.substring(4) : host;
+
+  static bool isSameSiteOrAllowedMainFrame(Uri initialUri, Uri targetUri) {
+    final scheme = targetUri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return false;
+    final initialHost = _stripWww(initialUri.host.toLowerCase());
+    final targetHost = _stripWww(targetUri.host.toLowerCase());
+    if (initialHost.isEmpty || targetHost.isEmpty) return false;
+    return targetHost == initialHost ||
+        targetHost.endsWith('.$initialHost') ||
+        initialHost.endsWith('.$targetHost');
+  }
+
+  @visibleForTesting
+  static Future<bool> validateStreamCandidate(
+    String url, {
+    Map<String, String>? headers,
+    Dio? dio,
+  }) async {
+    final ownDio = dio == null;
+    final client = dio ??
+        Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 5),
+            followRedirects: true,
+            validateStatus: (_) => true,
+          ),
+        );
+
+    try {
+      final requestHeaders = <String, dynamic>{...?headers};
+
+      Response<dynamic> resp = await client.head<dynamic>(
+        url,
+        options: Options(headers: requestHeaders),
+      );
+
+      if (resp.statusCode == 403 ||
+          resp.statusCode == 405 ||
+          resp.statusCode == 501) {
+        resp = await client.get<ResponseBody>(
+          url,
+          options: Options(
+            headers: {...requestHeaders, 'Range': 'bytes=0-0'},
+            responseType: ResponseType.stream,
+          ),
+        );
+        final body = resp.data;
+        if (body is ResponseBody) {
+          final sub = body.stream.listen((_) {}, cancelOnError: true);
+          await sub.cancel();
+        }
+      }
+
+      final status = resp.statusCode;
+      if (status != null && (status == 404 || status == 410 || status >= 500)) {
+        return false;
+      }
+
+      final contentType = resp.headers.value(Headers.contentTypeHeader);
+      if (isNonMediaContentType(contentType)) {
+        return false;
+      }
+
+      return true;
+    } catch (_) {
+      return true;
+    } finally {
+      if (ownDio) {
+        client.close(force: true);
+      }
+    }
+  }
 
   static Future<ScrapeResult> scrape(
     String url,
     String providerName, {
     void Function(String)? log,
     bool wrapInIframe = false,
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     final completer = Completer<ScrapeResult>();
     HeadlessInAppWebView? headlessWebView;
     Timer? timeoutTimer;
     Timer? pollTimer;
     bool cleanedUp = false;
+    bool isValidatingCandidate = false;
 
     final List<ScrapeSubtitle> foundSubtitles = [];
+    final Set<String> rejectedStreamUrls = {};
     String? foundStreamUrl;
     String? foundStreamOrigin;
     String? foundStreamReferer;
@@ -92,7 +185,7 @@ class BrowserScraper {
     }
 
     void addSubtitle(String subUrl, {String? label, String? lang}) {
-      if (subUrl.isEmpty || !_isHttpUrl(subUrl)) return;
+      if (subUrl.isEmpty || !isHttpUrl(subUrl)) return;
       String inferredLang = (lang != null && lang.isNotEmpty) ? lang : 'Unknown';
       if (inferredLang == 'Unknown') {
         final langMatch = RegExp(
@@ -130,11 +223,15 @@ class BrowserScraper {
       String? origin,
       String? referer,
     }) {
-      if (streamUrl.isEmpty || _isIgnoredUrl(streamUrl)) return;
+      if (streamUrl.isEmpty ||
+          isIgnoredUrl(streamUrl) ||
+          rejectedStreamUrls.contains(streamUrl)) {
+        return;
+      }
 
-      final bool isManifest = _isManifestUrl(streamUrl);
+      final bool isManifest = isManifestUrl(streamUrl);
       final bool alreadyHasManifest =
-          foundStreamUrl != null && _isManifestUrl(foundStreamUrl!);
+          foundStreamUrl != null && isManifestUrl(foundStreamUrl!);
 
       // Prefer adaptive manifests (.m3u8/.mpd) over raw .mp4 files.
       if (foundStreamUrl == null || (isManifest && !alreadyHasManifest)) {
@@ -159,6 +256,25 @@ class BrowserScraper {
 
         try {
           window.open = function() { return null; };
+        } catch(e) {}
+
+        // Neutralize anti-devtools scripts that blank or redirect the page in headless WebViews.
+        try {
+          Object.defineProperty(window, 'DisableDevtool', {
+            configurable: true,
+            get: function() { return function() {}; },
+            set: function() {}
+          });
+        } catch(e) {}
+
+        // Block popunder form submissions targeting a new window/tab.
+        try {
+          var origFormSubmit = HTMLFormElement.prototype.submit;
+          HTMLFormElement.prototype.submit = function() {
+            var target = (this.getAttribute('target') || this.target || '').toLowerCase();
+            if (target === '_blank') return;
+            return origFormSubmit.apply(this, arguments);
+          };
         } catch(e) {}
 
         function sendToFlutter(payload) {
@@ -193,7 +309,20 @@ class BrowserScraper {
             lower.includes('googlesyndication');
         }
 
-        function classifyUrl(rawUrl, contentType) {
+        function isRejectedContentType(ct) {
+          if (!ct) return false;
+          var mime = ct.split(';')[0].trim().toLowerCase();
+          if (!mime) return false;
+          return mime.startsWith('text/') ||
+            mime.startsWith('image/') ||
+            mime === 'application/xhtml+xml' ||
+            mime === 'application/json' ||
+            mime === 'application/javascript' ||
+            mime === 'application/x-javascript' ||
+            mime === 'application/ecmascript';
+        }
+
+        function classifyUrl(rawUrl, contentType, allowMp4) {
           var abs = resolveHttpUrl(rawUrl);
           if (!abs || isIgnoredAsset(abs)) return null;
           var lower = abs.toLowerCase();
@@ -202,15 +331,21 @@ class BrowserScraper {
           if (/\\.(?:vtt|srt)(?:[?#]|\$)/.test(lower) || ct.includes('text/vtt') || ct.includes('x-subrip')) {
             return { kind: 'subtitle', url: abs };
           }
-          if (/\\.(?:m3u8|mpd)(?:[?#]|\$)|(?:^|[/?=&])m3u8(?:[/?=&]|\$)|\\/stream\\/mpd(?:[/?#]|\$)|\\.mp4(?:[?#]|\$)/.test(lower) ||
-              ct.includes('mpegurl') || ct.includes('dash+xml') || ct.includes('video/mp4')) {
+          if (isRejectedContentType(ct)) {
+            return null;
+          }
+          if (/\\.(?:m3u8|mpd)(?:[?#]|\$)|(?:^|[/?=&])m3u8(?:[/?=&]|\$)|\\/stream\\/mpd(?:[/?#]|\$)/.test(lower) ||
+              ct.includes('mpegurl') || ct.includes('dash+xml')) {
+            return { kind: 'stream', url: abs };
+          }
+          if (allowMp4 && (/\\.mp4(?:[?#]|\$)/.test(lower) || ct.includes('video/mp4'))) {
             return { kind: 'stream', url: abs };
           }
           return null;
         }
 
-        function notifyUrl(rawUrl, contentType, extra) {
-          var match = classifyUrl(rawUrl, contentType);
+        function notifyUrl(rawUrl, contentType, extra, allowMp4) {
+          var match = classifyUrl(rawUrl, contentType, allowMp4 !== false);
           if (!match) return;
           sendToFlutter(Object.assign({
             kind: match.kind,
@@ -226,12 +361,13 @@ class BrowserScraper {
             var reqUrl = '';
             try {
               reqUrl = (typeof arguments[0] === 'string') ? arguments[0] : (arguments[0] && arguments[0].url) || '';
-              notifyUrl(reqUrl, '');
+              // Defer raw .mp4 classification until response headers confirm it is not HTML.
+              notifyUrl(reqUrl, '', null, false);
             } catch(e) {}
             var resp = await originalFetch.apply(this, arguments);
             try {
               var ct = (resp && resp.headers && resp.headers.get('content-type')) || '';
-              notifyUrl((resp && resp.url) || reqUrl, ct);
+              notifyUrl((resp && resp.url) || reqUrl, ct, null, true);
             } catch(e) {}
             return resp;
           };
@@ -241,12 +377,12 @@ class BrowserScraper {
         XMLHttpRequest.prototype.open = function(method, reqUrl) {
           try {
             var urlStr = reqUrl ? String(reqUrl) : '';
-            notifyUrl(urlStr, '');
+            notifyUrl(urlStr, '', null, false);
             this.addEventListener('readystatechange', function() {
               if (this.readyState === 2 || this.readyState === 4) {
                 try {
                   var ct = this.getResponseHeader('content-type') || '';
-                  notifyUrl(this.responseURL || urlStr, ct);
+                  notifyUrl(this.responseURL || urlStr, ct, null, true);
                 } catch(e) {}
               }
             });
@@ -379,9 +515,9 @@ class BrowserScraper {
         } catch (_) {}
       }
 
-      if (_isSubtitleUrl(raw)) {
+      if (isSubtitleUrl(raw)) {
         addSubtitle(raw);
-      } else if (_isStreamUrl(raw)) {
+      } else if (isStreamUrl(raw)) {
         onStreamDiscovered(raw);
       }
     }
@@ -435,6 +571,16 @@ class BrowserScraper {
         if (lower.contains('disable-devtool')) {
           return NavigationActionPolicy.CANCEL;
         }
+        if (navigationAction.isForMainFrame == true && targetUrl.isNotEmpty) {
+          final targetUri = Uri.tryParse(targetUrl);
+          if (targetUri == null ||
+              !isSameSiteOrAllowedMainFrame(parsedTargetUri, targetUri)) {
+            logDebug(
+              '[$providerName][WebView] Blocked main-frame redirect to: $targetUrl',
+            );
+            return NavigationActionPolicy.CANCEL;
+          }
+        }
         return NavigationActionPolicy.ALLOW;
       },
       onCreateWindow: (controller, createWindowAction) async => false,
@@ -446,9 +592,9 @@ class BrowserScraper {
       },
       onLoadResource: (controller, resource) {
         final reqUrl = resource.url.toString();
-        if (_isSubtitleUrl(reqUrl)) {
+        if (isSubtitleUrl(reqUrl)) {
           addSubtitle(reqUrl);
-        } else if (_isStreamUrl(reqUrl)) {
+        } else if (isStreamUrl(reqUrl)) {
           onStreamDiscovered(reqUrl);
         }
       },
@@ -467,52 +613,90 @@ class BrowserScraper {
     pollTimer = Timer.periodic(const Duration(milliseconds: 500), (
       timer,
     ) async {
-      if (foundStreamUrl != null) {
-        timer.cancel();
-        timeoutTimer?.cancel();
-        if (!completer.isCompleted) {
-          String ua = '';
-          try {
-            final res = await headlessWebView?.webViewController
-                ?.evaluateJavascript(source: 'navigator.userAgent')
-                .timeout(const Duration(seconds: 2), onTimeout: () => null);
-            if (res != null) {
-              ua = res.toString();
-              if (ua.startsWith('"') && ua.endsWith('"') && ua.length >= 2) {
-                ua = ua.substring(1, ua.length - 1);
-              }
-            }
-          } catch (_) {}
+      if (foundStreamUrl == null ||
+          isValidatingCandidate ||
+          completer.isCompleted ||
+          cleanedUp) {
+        return;
+      }
 
-          if (completer.isCompleted) return;
+      final candidateUrl = foundStreamUrl!;
+      final candidateOrigin = foundStreamOrigin;
+      final candidateReferer = foundStreamReferer;
 
-          final effectiveReferer = foundStreamReferer ?? url;
-          final effectiveOrigin =
-              foundStreamOrigin ?? Uri.parse(effectiveReferer).origin;
-
-          final headers = <String, String>{
-            'Referer': effectiveReferer,
-            'Origin': effectiveOrigin,
-          };
-          if (ua.isNotEmpty && ua != 'null') {
-            headers['User-Agent'] = ua;
+      String ua = '';
+      try {
+        final res = await headlessWebView?.webViewController
+            ?.evaluateJavascript(source: 'navigator.userAgent')
+            .timeout(const Duration(seconds: 2), onTimeout: () => null);
+        if (res != null) {
+          ua = res.toString();
+          if (ua.startsWith('"') && ua.endsWith('"') && ua.length >= 2) {
+            ua = ua.substring(1, ua.length - 1);
           }
+        }
+      } catch (_) {}
 
-          completer.complete(
-            ScrapeResult(
-              server: providerName,
-              sources: [ScrapeSource(url: foundStreamUrl!, quality: 'auto')],
-              subtitles: foundSubtitles,
-              headers: headers,
-            ),
+      if (completer.isCompleted || cleanedUp) return;
+
+      final effectiveReferer = candidateReferer ?? url;
+      final effectiveOrigin =
+          candidateOrigin ?? Uri.parse(effectiveReferer).origin;
+
+      final headers = <String, String>{
+        'Referer': effectiveReferer,
+        'Origin': effectiveOrigin,
+      };
+      if (ua.isNotEmpty && ua != 'null') {
+        headers['User-Agent'] = ua;
+      }
+
+      if (!isManifestUrl(candidateUrl)) {
+        isValidatingCandidate = true;
+        final isValid = await validateStreamCandidate(
+          candidateUrl,
+          headers: headers,
+        );
+        isValidatingCandidate = false;
+
+        if (completer.isCompleted || cleanedUp) return;
+
+        if (!isValid) {
+          logWarning(
+            '[$providerName][WebView] Rejected non-media stream candidate: $candidateUrl',
           );
+          rejectedStreamUrls.add(candidateUrl);
+          if (foundStreamUrl == candidateUrl) {
+            foundStreamUrl = null;
+            foundStreamOrigin = null;
+            foundStreamReferer = null;
+          }
+          return;
+        }
 
-          cleanup();
+        if (foundStreamUrl != null &&
+            foundStreamUrl != candidateUrl &&
+            isManifestUrl(foundStreamUrl!)) {
+          return;
         }
       }
+
+      timer.cancel();
+      timeoutTimer?.cancel();
+
+      completer.complete(
+        ScrapeResult(
+          server: providerName,
+          sources: [ScrapeSource(url: candidateUrl, quality: 'auto')],
+          subtitles: foundSubtitles,
+          headers: headers,
+        ),
+      );
+
+      cleanup();
     });
 
-    timeoutTimer = Timer(const Duration(seconds: 30), () {
+    timeoutTimer = Timer(timeout, () {
       if (!completer.isCompleted) {
         cleanup();
         completer.completeError(
@@ -525,7 +709,7 @@ class BrowserScraper {
 
     try {
       logInfo(
-        '[$providerName][WebView] Initializing HeadlessInAppWebView (mode: ${wrapInIframe ? 'iframe' : 'direct'}, timeout: 30s) for URL: $url',
+        '[$providerName][WebView] Initializing HeadlessInAppWebView (mode: ${wrapInIframe ? 'iframe' : 'direct'}, timeout: ${timeout.inSeconds}s) for URL: $url',
       );
       await headlessWebView?.run();
     } catch (e, stack) {

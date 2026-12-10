@@ -13,7 +13,10 @@ class VidSrcMeProviderInfo extends MonoSrcProviderInfo {
     super.mapping = ProviderMapping.tmdb,
     super.ranking = 3,
     super.mainUrl = const ProviderSite.main(VidSrcMeConstants.main, latency: 250),
-    super.urls = const [],
+    super.urls = const [
+      ProviderSite.mirror("https://vidsrc2.ru", latency: 300),
+      ProviderSite.mirror("https://vidsrc.ir", latency: 300),
+    ],
     super.features = const ["Fast server", "Subtitles supported"],
     super.siteLatency = 250,
   });

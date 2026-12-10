@@ -12,8 +12,6 @@ import 'cinesrc/cinesrc.dart';
 import 'cinesrc/scraper.dart';
 import 'shuttletv/scraper.dart';
 import 'shuttletv/shuttletv.dart';
-import 'two_embed/scraper.dart';
-import 'two_embed/two_embed.dart';
 import 'vidking/scraper.dart';
 import 'vidking/vidking.dart';
 import 'vidlink/scraper.dart';
@@ -23,7 +21,6 @@ import 'vidsrcme/vidsrcme.dart';
 
 final Map<Provider, ProviderInfo> providerSources = {
   Provider.vidking: const VidkingProviderInfo(),
-  Provider.twoembed: const TwoEmbedProviderInfo(),
   Provider.vidsrcme: const VidSrcMeProviderInfo(),
   Provider.vidlink: const VidLinkProviderInfo(),
   Provider.cinesrc: const CineSrcProviderInfo(),
@@ -49,8 +46,6 @@ class ProviderScraperEngine {
     switch (provider) {
       case Provider.vidking:
         return VidkingScraper(apiService: _apiService, dio: _dio, log: log);
-      case Provider.twoembed:
-        return TwoEmbedScraper(log: log);
       case Provider.vidsrcme:
         return VidSrcMeScraper(log: log);
       case Provider.vidlink:
