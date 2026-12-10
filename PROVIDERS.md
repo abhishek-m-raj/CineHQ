@@ -17,3 +17,7 @@ tv: https://vidlink.pro/tv/94997/1/1
 
 movie: https://cinesrc.st/embed/movie/1084242
 tv: https://cinesrc.st/embed/tv/1396?s=1&e=1
+
+# https://net52.cc/
+
+search/hls: Netflix (/mobile), Prime Video (/mobile/pv), Hotstar (/mobile/hs)

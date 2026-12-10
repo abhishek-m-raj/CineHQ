@@ -4,6 +4,7 @@ import 'provider_info.dart';
 
 enum Provider {
   vidking("vidking"),
+  netmirror("netmirror"),
   vidsrcme("vidsrcme"),
   vidlink("vidlink"),
   cinesrc("cinesrc"),
