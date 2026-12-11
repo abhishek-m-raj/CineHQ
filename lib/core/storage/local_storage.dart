@@ -99,7 +99,7 @@ class LocalStorage {
   static const _selectedProviderKey = 'selected_provider';
 
   String getSelectedProvider() {
-    return _prefs.getString(_selectedProviderKey) ?? 'vidking';
+    return _prefs.getString(_selectedProviderKey) ?? 'netmirror';
   }
 
   Future<void> setSelectedProvider(String provider) async {

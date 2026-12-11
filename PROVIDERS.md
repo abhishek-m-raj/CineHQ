@@ -1,8 +1,3 @@
-# https://www.vidking.net/
-
-movie: https://www.vidking.net/embed/movie/1078605
-tv: https://www.vidking.net/embed/tv/119051/1/8
-
 # https://vidsrc.sh/
 
 movie: https://vidsrc.sh/embed/movie/1300854

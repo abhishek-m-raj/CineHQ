@@ -14,8 +14,6 @@ import 'netmirror/netmirror.dart';
 import 'netmirror/scraper.dart';
 import 'shuttletv/scraper.dart';
 import 'shuttletv/shuttletv.dart';
-import 'vidking/scraper.dart';
-import 'vidking/vidking.dart';
 import 'vidlink/scraper.dart';
 import 'vidlink/vidlink.dart';
 import 'vidnest/scraper.dart';
@@ -26,7 +24,6 @@ import 'vidsrcme/scraper.dart';
 import 'vidsrcme/vidsrcme.dart';
 
 final Map<Provider, ProviderInfo> providerSources = {
-  Provider.vidking: const VidkingProviderInfo(),
   Provider.netmirror: const NetMirrorProviderInfo(),
   Provider.vidsrcme: const VidSrcMeProviderInfo(),
   Provider.vidlink: const VidLinkProviderInfo(),
@@ -37,12 +34,10 @@ final Map<Provider, ProviderInfo> providerSources = {
 };
 
 class ProviderScraperEngine {
-  final ApiService? _apiService;
   final Dio? _dio;
 
   ProviderScraperEngine({ApiService? apiService, Dio? dio})
-      : _apiService = apiService,
-        _dio = dio;
+      : _dio = dio;
 
   List<ProviderInfo> getProviders() {
     final List<ProviderInfo> providers = providerSources.values.toList();
@@ -53,8 +48,6 @@ class ProviderScraperEngine {
 
   BaseScraper getScraper(Provider provider, {void Function(String)? log}) {
     switch (provider) {
-      case Provider.vidking:
-        return VidkingScraper(apiService: _apiService, dio: _dio, log: log);
       case Provider.netmirror:
         return NetMirrorScraper(dio: _dio, log: log);
       case Provider.vidsrcme:
