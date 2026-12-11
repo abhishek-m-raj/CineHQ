@@ -18,6 +18,10 @@ import 'vidking/scraper.dart';
 import 'vidking/vidking.dart';
 import 'vidlink/scraper.dart';
 import 'vidlink/vidlink.dart';
+import 'vidnest/scraper.dart';
+import 'vidnest/vidnest.dart';
+import 'vidrock/scraper.dart';
+import 'vidrock/vidrock.dart';
 import 'vidsrcme/scraper.dart';
 import 'vidsrcme/vidsrcme.dart';
 
@@ -28,6 +32,8 @@ final Map<Provider, ProviderInfo> providerSources = {
   Provider.vidlink: const VidLinkProviderInfo(),
   Provider.cinesrc: const CineSrcProviderInfo(),
   Provider.shuttletv: const ShuttleTVProviderInfo(),
+  Provider.vidrock: const VidRockProviderInfo(),
+  Provider.vidnest: const VidNestProviderInfo(),
 };
 
 class ProviderScraperEngine {
@@ -59,6 +65,10 @@ class ProviderScraperEngine {
         return CineSrcScraper(log: log);
       case Provider.shuttletv:
         return ShuttleTVScraper(log: log);
+      case Provider.vidrock:
+        return VidRockScraper(dio: _dio, log: log);
+      case Provider.vidnest:
+        return VidNestScraper(dio: _dio, log: log);
     }
   }
 

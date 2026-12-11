@@ -21,3 +21,13 @@ tv: https://cinesrc.st/embed/tv/1396?s=1&e=1
 # https://net52.cc/
 
 search/hls: Netflix (/mobile), Prime Video (/mobile/pv), Hotstar (/mobile/hs)
+
+# https://vidrock.net/
+
+movie: https://vidrock.net/api/movie/27205
+tv: https://vidrock.net/api/tv/1396/1/1
+
+# https://vidnest.fun/
+
+movie: https://promox.vidnest.fun/{server}/movie/27205
+tv: https://promox.vidnest.fun/{server}/tv/1396/1/1
