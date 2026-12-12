@@ -1,3 +1,4 @@
+import 'package:device/device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -66,6 +67,10 @@ class _MovieCardState extends State<MovieCard> {
   }
 
   void _onFocusChanged(bool isFocused) {
+    if (!Device.isTv) {
+      if (_isFocused) setState(() => _isFocused = false);
+      return;
+    }
     setState(() {
       _isFocused = isFocused;
     });
@@ -89,11 +94,13 @@ class _MovieCardState extends State<MovieCard> {
     final year = widget.movie.releaseDate != null && widget.movie.releaseDate!.length >= 4
         ? widget.movie.releaseDate!.substring(0, 4)
         : '—';
-    final isActive = _isFocused || _isHovered;
+    final isActive = (Device.isTv && _isFocused) || _isHovered;
 
     return Focus(
       focusNode: _focusNode,
-      autofocus: widget.autoFocus,
+      autofocus: Device.isTv && widget.autoFocus,
+      canRequestFocus: Device.isTv,
+      skipTraversal: !Device.isTv,
       onFocusChange: _onFocusChanged,
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent) {

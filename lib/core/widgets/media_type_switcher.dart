@@ -1,3 +1,4 @@
+import 'package:device/device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -56,9 +57,10 @@ class _MediaTypeSwitcherState extends State<MediaTypeSwitcher> {
   }
 
   void _handleFocusChange() {
-    if (_isFocused != _focusNode.hasFocus) {
+    final nextFocused = Device.isTv && _focusNode.hasFocus;
+    if (_isFocused != nextFocused) {
       setState(() {
-        _isFocused = _focusNode.hasFocus;
+        _isFocused = nextFocused;
       });
     }
   }
@@ -85,6 +87,8 @@ class _MediaTypeSwitcherState extends State<MediaTypeSwitcher> {
 
     return Focus(
       focusNode: _focusNode,
+      canRequestFocus: Device.isTv,
+      skipTraversal: !Device.isTv,
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent) {
           if (event.logicalKey == LogicalKeyboardKey.select ||
@@ -103,12 +107,14 @@ class _MediaTypeSwitcherState extends State<MediaTypeSwitcher> {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           onTap: () {
-            _focusNode.requestFocus();
+            if (Device.isTv) {
+              _focusNode.requestFocus();
+            }
             _toggle();
           },
           behavior: HitTestBehavior.opaque,
           child: AnimatedScale(
-            scale: _isFocused ? 1.06 : (_isHovered ? 1.03 : 1.0),
+            scale: (Device.isTv && _isFocused) ? 1.06 : (_isHovered ? 1.03 : 1.0),
             duration: const Duration(milliseconds: 150),
             curve: Curves.easeOutCubic,
             child: AnimatedContainer(

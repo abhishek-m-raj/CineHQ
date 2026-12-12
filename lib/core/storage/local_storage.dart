@@ -116,6 +116,53 @@ class LocalStorage {
     await _prefs.setString(_lastInstalledVersionKey, version);
   }
 
+  static const _favRegionsKey = 'browse_favorite_regions';
+  static const _favLanguagesKey = 'browse_favorite_languages';
+  static const _activeReleaseRegionKey = 'browse_active_release_region';
+  static const _activeReleaseLanguageKey = 'browse_active_release_language';
+
+  List<String> getFavoriteRegions() {
+    return _prefs.getStringList(_favRegionsKey) ?? const [];
+  }
+
+  Future<void> setFavoriteRegions(List<String> codes) async {
+    await _prefs.setStringList(_favRegionsKey, codes);
+  }
+
+  List<String> getFavoriteLanguages() {
+    return _prefs.getStringList(_favLanguagesKey) ?? const [];
+  }
+
+  Future<void> setFavoriteLanguages(List<String> codes) async {
+    await _prefs.setStringList(_favLanguagesKey, codes);
+  }
+
+  String? getActiveReleaseRegion() {
+    final val = _prefs.getString(_activeReleaseRegionKey);
+    return (val == null || val.isEmpty) ? null : val;
+  }
+
+  Future<void> setActiveReleaseRegion(String? code) async {
+    if (code == null || code.isEmpty) {
+      await _prefs.remove(_activeReleaseRegionKey);
+    } else {
+      await _prefs.setString(_activeReleaseRegionKey, code);
+    }
+  }
+
+  String? getActiveReleaseLanguage() {
+    final val = _prefs.getString(_activeReleaseLanguageKey);
+    return (val == null || val.isEmpty) ? null : val;
+  }
+
+  Future<void> setActiveReleaseLanguage(String? code) async {
+    if (code == null || code.isEmpty) {
+      await _prefs.remove(_activeReleaseLanguageKey);
+    } else {
+      await _prefs.setString(_activeReleaseLanguageKey, code);
+    }
+  }
+
   Future<void> clearAllData() async {
     await _prefs.clear();
   }

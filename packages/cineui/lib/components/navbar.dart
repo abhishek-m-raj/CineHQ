@@ -151,6 +151,7 @@ class Body<T> extends StatefulWidget {
 
 class _BodyState<T> extends State<Body<T>> {
   final Map<T, FocusNode> _focusNodes = {};
+  T? _focusedId;
 
   @override
   void initState() {
@@ -158,7 +159,9 @@ class _BodyState<T> extends State<Body<T>> {
     _updateFocusNodes();
     if (Device.isTv) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _focusNodes[widget.currentIndex]?.requestFocus();
+        if (mounted) {
+          _focusNodes[widget.currentIndex]?.requestFocus();
+        }
       });
     }
   }
@@ -187,10 +190,11 @@ class _BodyState<T> extends State<Body<T>> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isSideNavbar) {
-      return Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: _children);
-    }
-    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, mainAxisSize: MainAxisSize.max, children: _children);
+    return FocusTraversalGroup(
+      child: widget.isSideNavbar
+          ? Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: _children)
+          : Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, mainAxisSize: MainAxisSize.max, children: _children),
+    );
   }
 
   List<Widget> get _children {
@@ -203,41 +207,68 @@ class _BodyState<T> extends State<Body<T>> {
           duration: widget.duration,
           builder: (context, t, _) {
             final bool selected = item.id == widget.currentIndex;
+            final bool focused = item.id == _focusedId;
             final selectedColor = item.selectedColor ?? widget.selectedItemColor;
             final unselectedColor = item.unselectedColor ?? widget.unselectedItemColor;
-            return Material(
-              color: Color.lerp(Colors.transparent, Colors.transparent, t),
-              borderRadius: BorderRadius.circular(widget.splashBorderRadius ?? 8),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                focusNode: _focusNodes[item.id],
-                onTap: () => widget.onTap.call(item.id),
-                focusColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
-                highlightColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
-                splashColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
-                hoverColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
-                child: Stack(
-                  children: <Widget>[
-                    Padding(
-                      padding: widget.itemPadding + const EdgeInsets.symmetric(horizontal: 2),
-                      child: CineIcon(
-                        icon: selected ? item.icon : (item.unselectedIcon ?? item.icon),
-                        size: widget.iconSize,
-                        color: Color.lerp(unselectedColor, selectedColor, t),
-                      ),
-                    ),
-                    if (selected)
-                      Positioned(
-                        top: widget.isSideNavbar ? widget.iconSize / 1.7 : null,
-                        left: widget.isSideNavbar ? 5 : widget.iconSize / 1.5,
-                        bottom: widget.isSideNavbar ? null : 0,
-                        child: Container(
-                          height: widget.isSideNavbar ? 16 : 3,
-                          width: widget.isSideNavbar ? 3 : 16,
-                          decoration: BoxDecoration(color: selectedColor, borderRadius: BorderRadius.circular(10)),
+            return AnimatedScale(
+              scale: focused ? 1.08 : 1.0,
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOutCubic,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(widget.splashBorderRadius ?? 10),
+                  color: focused ? selectedColor.putOpacity(0.18) : Colors.transparent,
+                  border: Border.all(
+                    color: focused ? selectedColor : Colors.transparent,
+                    width: 1.5,
+                  ),
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(widget.splashBorderRadius ?? 8),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    focusNode: _focusNodes[item.id],
+                    onFocusChange: (hasFocus) {
+                      setState(() {
+                        if (hasFocus) {
+                          _focusedId = item.id;
+                        } else if (_focusedId == item.id) {
+                          _focusedId = null;
+                        }
+                      });
+                    },
+                    onTap: () => widget.onTap.call(item.id),
+                    focusColor: widget.splashColor ?? selectedColor.putOpacity(0.15),
+                    highlightColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
+                    splashColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
+                    hoverColor: widget.splashColor ?? selectedColor.putOpacity(0.1),
+                    child: Stack(
+                      children: <Widget>[
+                        Padding(
+                          padding: widget.itemPadding + const EdgeInsets.symmetric(horizontal: 2),
+                          child: CineIcon(
+                            icon: selected ? item.icon : (item.unselectedIcon ?? item.icon),
+                            size: widget.iconSize,
+                            color: focused
+                                ? selectedColor
+                                : Color.lerp(unselectedColor, selectedColor, t),
+                          ),
                         ),
-                      ),
-                  ],
+                        if (selected)
+                          Positioned(
+                            top: widget.isSideNavbar ? widget.iconSize / 1.7 : null,
+                            left: widget.isSideNavbar ? 5 : widget.iconSize / 1.5,
+                            bottom: widget.isSideNavbar ? null : 0,
+                            child: Container(
+                              height: widget.isSideNavbar ? 16 : 3,
+                              width: widget.isSideNavbar ? 3 : 16,
+                              decoration: BoxDecoration(color: selectedColor, borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );

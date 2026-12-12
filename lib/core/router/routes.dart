@@ -1,5 +1,7 @@
 enum Routes {
   home('/'),
+  browse('/browse'),
+  browseCollection('/browse/collection'),
   search('/search'),
   settings('/settings'),
 

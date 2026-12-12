@@ -9,7 +9,8 @@ enum Provider {
   cinesrc("cinesrc"),
   shuttletv("shuttletv"),
   vidrock("vidrock"),
-  vidnest("vidnest");
+  vidnest("vidnest"),
+  vidly("vidly");
 
   final String id;
   const Provider(this.id);

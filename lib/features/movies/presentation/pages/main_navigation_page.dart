@@ -35,9 +35,12 @@ class MainNavigationPage extends StatelessWidget {
           context.go(Routes.home.path);
           break;
         case 1:
-          context.go(Routes.search.path);
+          context.go(Routes.browse.path);
           break;
         case 2:
+          context.go(Routes.search.path);
+          break;
+        case 3:
           context.go(Routes.settings.path);
           break;
       }
@@ -54,12 +57,17 @@ class MainNavigationPage extends StatelessWidget {
         id: 0,
       ),
       CineNavbarItem(
-        icon: CineIcons.search,
+        icon: NormalIcon(Icons.explore_rounded),
+        unselectedIcon: NormalIcon(Icons.explore_outlined),
         id: 1,
       ),
       CineNavbarItem(
-        icon: CineIcons.settings,
+        icon: CineIcons.search,
         id: 2,
+      ),
+      CineNavbarItem(
+        icon: CineIcons.settings,
+        id: 3,
       ),
     ];
 

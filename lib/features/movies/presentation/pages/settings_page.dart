@@ -6,6 +6,8 @@ import 'package:cineui/cineui.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/storage/local_storage.dart';
 import '../../../../core/services/upgrader/upgrader.dart';
+import '../../../browse/domain/entities/browse_catalog.dart';
+import '../../../browse/presentation/widgets/browse_preference_chip.dart';
 import '../../../video_player/presentation/cubits/continue_watching_cubit.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -19,6 +21,8 @@ class _SettingsPageState extends State<SettingsPage> {
   late bool _autoNextEnabled;
   late bool _onlyEnglishSubtitlesEnabled;
   late String _defaultResolution;
+  late List<String> _favoriteRegions;
+  late List<String> _favoriteLanguages;
   final LocalStorage _localStorage = sl<LocalStorage>();
 
   @override
@@ -27,6 +31,45 @@ class _SettingsPageState extends State<SettingsPage> {
     _autoNextEnabled = _localStorage.isAutoNextEnabled();
     _onlyEnglishSubtitlesEnabled = _localStorage.isOnlyEnglishSubtitlesEnabled();
     _defaultResolution = _localStorage.getDefaultResolution();
+    _favoriteRegions = _localStorage.getFavoriteRegions();
+    _favoriteLanguages = _localStorage.getFavoriteLanguages();
+  }
+
+  String _favoritesSummary() {
+    if (_favoriteRegions.isEmpty && _favoriteLanguages.isEmpty) {
+      return 'Pin regions and languages to quickly filter Browse collections.';
+    }
+    final parts = <String>[];
+    if (_favoriteRegions.isNotEmpty) {
+      final labels = _favoriteRegions
+          .map((c) => BrowseCatalog.countryLabel(c) ?? c)
+          .join(', ');
+      parts.add('Regions: $labels');
+    }
+    if (_favoriteLanguages.isNotEmpty) {
+      final labels = _favoriteLanguages
+          .map((l) => BrowseCatalog.languageLabel(l) ?? l)
+          .join(', ');
+      parts.add('Languages: $labels');
+    }
+    return parts.join('  •  ');
+  }
+
+  Future<void> _openFavoritesEditor() async {
+    final res = await showDialog<BrowseFavoritesResult>(
+      context: context,
+      builder: (ctx) => BrowseFavoritesDialog(
+        initialRegions: _favoriteRegions,
+        initialLanguages: _favoriteLanguages,
+      ),
+    );
+    if (res == null || !mounted) return;
+    setState(() {
+      _favoriteRegions = res.favoriteRegions;
+      _favoriteLanguages = res.favoriteLanguages;
+    });
+    await _localStorage.setFavoriteRegions(res.favoriteRegions);
+    await _localStorage.setFavoriteLanguages(res.favoriteLanguages);
   }
 
   @override
@@ -188,6 +231,63 @@ class _SettingsPageState extends State<SettingsPage> {
                       });
                       await _localStorage.setDefaultResolution(newValue);
                     },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // Browse Preferences section
+            _buildSectionHeader(theme, 'BROWSE PREFERENCES'),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colorScheme.outline),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'FAVOURITE REGIONS & LANGUAGES',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _favoritesSummary(),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.secondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: _openFavoritesEditor,
+                    icon: Icon(
+                      Icons.public_rounded,
+                      size: 16,
+                      color: theme.colorScheme.primary,
+                    ),
+                    label: Text(
+                      'EDIT FAVOURITES',
+                      style: theme.textTheme.labelLarge?.copyWith(fontSize: 11),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                      side: BorderSide(color: theme.colorScheme.primary),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    ),
                   ),
                 ],
               ),

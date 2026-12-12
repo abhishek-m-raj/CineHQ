@@ -17,6 +17,9 @@ import '../../../tv_shows/presentation/cubits/tv_shows_list_state.dart';
 import '../../../tv_shows/presentation/widgets/tv_show_spotlights.dart';
 import '../../../tv_shows/presentation/widgets/tv_show_horizontal_list.dart';
 import '../../../video_player/presentation/widgets/continue_watching_section.dart';
+import '../../../browse/domain/entities/browse_collection.dart';
+import '../../../browse/domain/entities/browse_filter.dart';
+import '../../../browse/presentation/widgets/browse_collection_card.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -172,6 +175,8 @@ class _HomePageState extends State<HomePage> {
       ),
       const SizedBox(height: 28),
       const ContinueWatchingSection(filterMediaType: 'movie'),
+      const SizedBox(height: 20),
+      _buildQuickBrowseSection(theme, isMovies: true),
       const SizedBox(height: 28),
       // Popular Section
       BlocBuilder<MoviesBloc, MoviesState>(
@@ -249,6 +254,8 @@ class _HomePageState extends State<HomePage> {
       ),
       const SizedBox(height: 28),
       const ContinueWatchingSection(filterMediaType: 'tv'),
+      const SizedBox(height: 20),
+      _buildQuickBrowseSection(theme, isMovies: false),
       const SizedBox(height: 28),
       // Popular TV Shows
       BlocBuilder<TVShowsBloc, TVShowsState>(
@@ -303,6 +310,100 @@ class _HomePageState extends State<HomePage> {
       ),
       const SizedBox(height: 32),
     ];
+  }
+
+  Widget _buildQuickBrowseSection(ThemeData theme, {required bool isMovies}) {
+    final mediaType =
+        isMovies ? BrowseMediaType.movies : BrowseMediaType.tvShows;
+    final releases = BrowseCollectionConfig.releaseCollections(mediaType);
+    final platforms = BrowseCollectionConfig.platformCollections(mediaType);
+    final genres = BrowseCollectionConfig.genreCollections(mediaType);
+    final languages = BrowseCollectionConfig.languageCollections(mediaType);
+
+    final cards = <BrowseCollectionConfig>[
+      releases[0], // OTT Releases
+      releases[1], // In Theaters / On Air
+      platforms[0], // Netflix
+      platforms[1], // Prime Video
+      genres.first, // Action / Action & Adventure
+      languages.firstWhere((l) => l.id == 'lang_ko'), // Korean
+      languages.firstWhere((l) => l.id == 'lang_ja'), // Japanese
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'EXPLORE COLLECTIONS',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        FocusTraversalGroup(
+          child: SizedBox(
+            height: 88,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              itemCount: cards.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                if (index == cards.length) {
+                  final exploreAll = BrowseCollectionConfig(
+                    id: 'explore_all',
+                    title: 'Explore All',
+                    subtitle: 'Full catalog',
+                    badge: 'ALL',
+                    accentColorValue: 0xFFFFFFFF,
+                    icon: Icons.explore_outlined,
+                    kind: BrowseCollectionKind.release,
+                    baseFilter: BrowseFilter(mediaType: mediaType),
+                  );
+                  return SizedBox(
+                    width: 164,
+                    child: BrowseCollectionCard(
+                      collection: exploreAll,
+                      style: BrowseCollectionCardStyle.category,
+                      onTap: () =>
+                          context.go('/browse?mediaType=${mediaType.queryValue}'),
+                    ),
+                  );
+                }
+                final item = cards[index];
+                return SizedBox(
+                  width: 164,
+                  child: BrowseCollectionCard(
+                    collection: item,
+                    style: BrowseCollectionCardStyle.category,
+                    onTap: () => context.push(item.toRouteLocation()),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildHeroSkeleton(ThemeData theme) {

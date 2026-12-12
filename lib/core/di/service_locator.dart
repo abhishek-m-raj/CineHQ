@@ -40,6 +40,13 @@ import '../../features/tv_shows/domain/usecases/get_tv_show_recommendations.dart
 import '../theme/theme_cubit.dart';
 import '../../features/video_player/presentation/cubits/continue_watching_cubit.dart';
 
+// Browse Feature
+import '../../features/browse/data/datasources/browse_remote_data_source.dart';
+import '../../features/browse/data/repositories/browse_repository_impl.dart';
+import '../../features/browse/domain/repositories/browse_repository.dart';
+import '../../features/browse/presentation/cubits/browse_cubit.dart';
+import '../../features/browse/presentation/utils/browse_artwork_cache.dart';
+
 final sl = GetIt.instance;
 
 Future<void> init() async {
@@ -70,6 +77,9 @@ Future<void> init() async {
   sl.registerLazySingleton<TVShowRemoteDataSource>(
     () => DynamicTVShowRemoteDataSourceImpl(sl()),
   );
+  sl.registerLazySingleton<BrowseRemoteDataSource>(
+    () => DynamicBrowseRemoteDataSourceImpl(sl()),
+  );
 
   // Repositories
   sl.registerLazySingleton<MovieRepository>(
@@ -77,6 +87,9 @@ Future<void> init() async {
   );
   sl.registerLazySingleton<TVShowRepository>(
     () => TVShowRepositoryImpl(sl()),
+  );
+  sl.registerLazySingleton<BrowseRepository>(
+    () => BrowseRepositoryImpl(sl()),
   );
 
   // Use Cases
@@ -118,4 +131,6 @@ Future<void> init() async {
   
   sl.registerFactory(() => MovieDetailCubit(sl()));
   sl.registerFactory(() => TVShowDetailCubit(sl()));
+  sl.registerFactory(() => BrowseCubit(sl()));
+  sl.registerLazySingleton(() => BrowseArtworkCache(sl()));
 }

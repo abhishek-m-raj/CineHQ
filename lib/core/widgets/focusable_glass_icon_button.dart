@@ -1,3 +1,4 @@
+import 'package:device/device.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -62,9 +63,10 @@ class _FocusableGlassIconButtonState extends State<FocusableGlassIconButton> {
   }
 
   void _handleFocusChange() {
-    if (_isFocused != _focusNode.hasFocus) {
+    final nextFocused = Device.isTv && _focusNode.hasFocus;
+    if (_isFocused != nextFocused) {
       setState(() {
-        _isFocused = _focusNode.hasFocus;
+        _isFocused = nextFocused;
       });
     }
   }
@@ -82,7 +84,7 @@ class _FocusableGlassIconButtonState extends State<FocusableGlassIconButton> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final isDark = theme.brightness == Brightness.dark;
-    final isActive = _isFocused || _isHovered;
+    final isActive = (Device.isTv && _isFocused) || _isHovered;
 
     final defaultBg = isDark
         ? Colors.white.withValues(alpha: 0.08)
@@ -94,6 +96,8 @@ class _FocusableGlassIconButtonState extends State<FocusableGlassIconButton> {
 
     return Focus(
       focusNode: _focusNode,
+      canRequestFocus: Device.isTv,
+      skipTraversal: !Device.isTv,
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent) {
           if (event.logicalKey == LogicalKeyboardKey.select ||

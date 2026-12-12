@@ -26,3 +26,8 @@ tv: https://vidrock.net/api/tv/1396/1/1
 
 movie: https://promox.vidnest.fun/{server}/movie/27205
 tv: https://promox.vidnest.fun/{server}/tv/1396/1/1
+
+# https://vidly.pro/
+
+movie: https://vidly.pro/movie/550
+tv: https://vidly.pro/tv/1396/1/1

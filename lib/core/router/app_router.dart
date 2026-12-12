@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 
+import '../../features/browse/domain/entities/browse_collection.dart';
+import '../../features/browse/domain/entities/browse_filter.dart';
+import '../../features/browse/presentation/pages/browse_collection_page.dart';
+import '../../features/browse/presentation/pages/browse_page.dart';
 import '../../features/movies/presentation/pages/home_page.dart';
 import '../../features/movies/presentation/pages/search_page.dart';
 import '../../features/movies/presentation/pages/settings_page.dart';
@@ -31,6 +35,10 @@ class AppRouter {
         ],
       );
 
+  static BrowseMediaType _parseMediaType(GoRouterState state) {
+    return BrowseMediaType.fromQuery(state.uri.queryParameters['mediaType']);
+  }
+
   static List<RouteBase> get tvNavRoutes {
     return [
       GoRoute(
@@ -42,10 +50,18 @@ class AppRouter {
         ),
       ),
       GoRoute(
+        name: Routes.browse.name,
+        path: Routes.browse.path,
+        builder: (context, state) => MainNavigationPage(
+          selectedIndex: 1,
+          child: BrowsePage(initialMediaType: _parseMediaType(state)),
+        ),
+      ),
+      GoRoute(
         name: Routes.search.name,
         path: Routes.search.path,
         builder: (context, state) => const MainNavigationPage(
-          selectedIndex: 1,
+          selectedIndex: 2,
           child: SearchPage(),
         ),
       ),
@@ -53,7 +69,7 @@ class AppRouter {
         name: Routes.settings.name,
         path: Routes.settings.path,
         builder: (context, state) => const MainNavigationPage(
-          selectedIndex: 2,
+          selectedIndex: 3,
           child: SettingsPage(),
         ),
       ),
@@ -73,6 +89,17 @@ class AppRouter {
                 name: Routes.home.name,
                 path: Routes.home.path,
                 builder: (context, state) => const HomePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                name: Routes.browse.name,
+                path: Routes.browse.path,
+                builder: (context, state) => BrowsePage(
+                  initialMediaType: _parseMediaType(state),
+                ),
               ),
             ],
           ),
@@ -101,6 +128,17 @@ class AppRouter {
 
   static List<RouteBase> get mediaRoutes {
     return [
+      GoRoute(
+        name: Routes.browseCollection.name,
+        path: Routes.browseCollection.path,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final config = BrowseCollectionConfig.fromQueryParams(
+            state.uri.queryParameters,
+          );
+          return BrowseCollectionPage(collection: config);
+        },
+      ),
       GoRoute(
         name: Routes.movieDetails.name,
         path: Routes.movieDetails.path,
